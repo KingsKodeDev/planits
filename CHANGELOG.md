@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.15.1](https://github.com/KingsKodeDev/planits/compare/v1.15.0...v1.15.1) (2026-12-08)
+
+
+### Improvements
+
+* **web:** close the onboarding dialog without the fly-to-mark animation ([#1119](https://github.com/KingsKodeDev/planits/issues/1119)) ([e538008](https://github.com/KingsKodeDev/planits/commit/e538008858dca4413f4ab4849d57ac028e690334))
+
+
+### Bug Fixes
+
+* **api:** keep deletes and agents working on a database with a self-signed certificate ([#1122](https://github.com/KingsKodeDev/planits/issues/1122)) ([6b84c95](https://github.com/KingsKodeDev/planits/commit/6b84c95c30fad7f370e0961bf25ab370d4d2a91b))
+
+
+### Documentation
+
+* add the Cloud plans to the README ([#1120](https://github.com/KingsKodeDev/planits/issues/1120)) ([bd590a7](https://github.com/KingsKodeDev/planits/commit/bd590a7a7fea2a69786ca13390804654fbc94afe))
+
+
+### Build
+
+* override unzipper to 0.12.4 for GHSA-2756-j7rr-9464 ([#1116](https://github.com/KingsKodeDev/planits/issues/1116)) ([c7914b1](https://github.com/KingsKodeDev/planits/commit/c7914b1783270afa6b229da47df0a69de72d62b3))
+
+
+### CI
+
+* build Planits images from upstream releases ([15eeb38](https://github.com/KingsKodeDev/planits/commit/15eeb384de086e51cd364080b983244ee18486b9))
+
 ## [1.15.0](https://github.com/croffasia/itsaplan/compare/v1.14.0...v1.15.0) (2026-12-07)
 
 
