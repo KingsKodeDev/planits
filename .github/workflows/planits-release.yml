@@ -1,0 +1,162 @@
+name: Planits release
+
+# Builds Planits images from upstream Itsaplan releases. Every night it syncs this fork's
+# main with upstream, finds the latest upstream release, and if ghcr.io/<owner>/planits-web
+# has no image for that tag yet, checks the tag out, runs scripts/planits-rebrand.sh and
+# publishes the four images. The rebrand runs only in the build: no rebranded file is
+# committed, so upstream merges never conflict on it. The manual trigger rebuilds any tag.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Upstream tag to build, e.g. v1.15.0 (empty = latest release)
+        required: false
+        type: string
+
+env:
+  UPSTREAM: croffasia/itsaplan
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      image: ${{ steps.tag.outputs.image }}
+      build: ${{ steps.tag.outputs.build }}
+    steps:
+      # Additive files only (this workflow, the script) sit on top of upstream, so the merge
+      # is clean. GITHUB_TOKEN may not change workflow files, so an upstream release that
+      # edits .github/workflows fails this step; the build still runs, because it checks
+      # out the upstream tag, and "Sync fork" in the GitHub UI finishes the merge.
+      - name: Sync main with upstream
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X POST "repos/${{ github.repository }}/merge-upstream" -f branch=main
+
+      - id: tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)}"
+          # GHCR names must be lowercase; the org is KingsKodeDev.
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/planits"
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          build=true
+          if [[ -z "$INPUT_TAG" ]] && docker manifest inspect "$image-web:$tag" >/dev/null 2>&1; then
+            build=false
+          fi
+          echo "tag=$tag image=$image build=$build"
+          { echo "tag=$tag"; echo "image=$image"; echo "build=$build"; } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.service }} ${{ matrix.platform.arch }}
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    runs-on: ${{ matrix.platform.runner }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        service: [api, worker, bot, web]
+        platform:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.UPSTREAM }}
+          ref: ${{ needs.resolve.outputs.tag }}
+
+      - uses: actions/checkout@v7
+        with:
+          path: .planits
+          sparse-checkout: scripts/planits-rebrand.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Rebrand
+        run: bash .planits/scripts/planits-rebrand.sh . && rm -rf .planits
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: apps/${{ matrix.service }}/Dockerfile
+          platforms: linux/${{ matrix.platform.arch }}
+          cache-from: type=gha,scope=${{ matrix.service }}-${{ matrix.platform.arch }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}-${{ matrix.platform.arch }}
+          outputs: type=image,name=${{ needs.resolve.outputs.image }}-${{ matrix.service }},push-by-digest=true,name-canonical=true,push=true
+
+      - run: |
+          mkdir -p /tmp/digests
+          echo -n "${{ steps.build.outputs.digest }}" > "/tmp/digests/${{ matrix.platform.arch }}"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: digest-${{ matrix.service }}-${{ matrix.platform.arch }}
+          path: /tmp/digests/*
+          retention-days: 1
+
+  manifest:
+    name: ${{ matrix.service }} manifest
+    needs: [resolve, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        service: [api, worker, bot, web]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.UPSTREAM }}
+          ref: ${{ needs.resolve.outputs.tag }}
+          sparse-checkout: scripts/image-tags.sh
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: digest-${{ matrix.service }}-*
+          merge-multiple: true
+          path: /tmp/digests
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tag the manifest
+        env:
+          IMAGE: ${{ needs.resolve.outputs.image }}-${{ matrix.service }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mapfile -t resolved_tags < <(bash scripts/image-tags.sh "$TAG")
+          tags=()
+          for tag in "${resolved_tags[@]}"; do tags+=(-t "$IMAGE:$tag"); done
+          sources=()
+          for digest in /tmp/digests/*; do sources+=("$IMAGE@$(cat "$digest")"); done
+          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:${resolved_tags[0]}"

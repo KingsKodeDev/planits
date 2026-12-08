@@ -1,0 +1,14 @@
+# Planits: runs the rebranded images that .github/workflows/planits-release.yml publishes.
+# docker compose reads this file next to docker-compose.yml without a -f flag, so the
+# upstream compose file stays unedited. Pin a release with VERSION=v1.15.0 in .env.
+services:
+  migrate:
+    image: ghcr.io/kingskodedev/planits-api:${VERSION:-latest}
+  api:
+    image: ghcr.io/kingskodedev/planits-api:${VERSION:-latest}
+  worker:
+    image: ghcr.io/kingskodedev/planits-worker:${VERSION:-latest}
+  bot:
+    image: ghcr.io/kingskodedev/planits-bot:${VERSION:-latest}
+  web:
+    image: ghcr.io/kingskodedev/planits-web:${VERSION:-latest}
