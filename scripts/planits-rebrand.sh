@@ -36,10 +36,12 @@ sub "s/\`Work on Itsaplan issue /\`Work on $NAME issue /" apps/web/src/features/
 sub "s/'ItsAPlan page'/'$NAME page'/" apps/web/src/components/common/editor/LinkPreviewDialog.test.tsx
 
 # 4. Logo and icons: brand/ mirrors upstream paths and replaces those files whole. A path
-# upstream no longer has fails the build, so a moved logo is not left unused.
+# upstream no longer has fails the build, so a moved logo is not left unused. Only static
+# files in apps/web/public may be new (favicon.ico, which upstream does not ship).
 while IFS= read -r f; do
   rel=${f#"$BRAND"/}
-  [[ -e "$rel" ]] || { echo "planits-rebrand: upstream has no $rel — move it in brand/" >&2; exit 1; }
+  [[ -e "$rel" || "$rel" == apps/web/public/* ]] ||
+    { echo "planits-rebrand: upstream has no $rel — move it in brand/" >&2; exit 1; }
   cp "$f" "$rel"
 done < <(find "$BRAND" -type f)
 
