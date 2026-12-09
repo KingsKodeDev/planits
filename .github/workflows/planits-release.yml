@@ -86,6 +86,7 @@ jobs:
           sparse-checkout: |
             scripts/planits-rebrand.sh
             patches/
+            brand/
           sparse-checkout-cone-mode: false
 
       # patches/ holds fixes upstream does not have yet. A patch that no longer applies

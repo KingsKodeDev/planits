@@ -8,6 +8,7 @@
 # links to itsaplan.dev, "It's a Plan Pro" (upstream's paid edition, which those features
 # need), @itsaplan/* package names, env vars, the license.
 set -euo pipefail
+BRAND="$(cd "$(dirname "$0")/.." && pwd)/brand"
 cd "${1:-.}"
 
 NAME="Planits"
@@ -33,6 +34,14 @@ sub "s/^Itsaplan is a project tracker/$NAME is a project tracker/" apps/api/src/
 sub "s/\{ name: 'itsaplan', title: 'Itsaplan'/{ name: 'planits', title: '$NAME'/" apps/api/src/mcp/server.ts
 sub "s/\`Work on Itsaplan issue /\`Work on $NAME issue /" apps/web/src/features/issue/utils/issuePrompt.ts
 sub "s/'ItsAPlan page'/'$NAME page'/" apps/web/src/components/common/editor/LinkPreviewDialog.test.tsx
+
+# 4. Logo and icons: brand/ mirrors upstream paths and replaces those files whole. A path
+# upstream no longer has fails the build, so a moved logo is not left unused.
+while IFS= read -r f; do
+  rel=${f#"$BRAND"/}
+  [[ -e "$rel" ]] || { echo "planits-rebrand: upstream has no $rel — move it in brand/" >&2; exit 1; }
+  cp "$f" "$rel"
+done < <(find "$BRAND" -type f)
 
 # Check: no visible old name left outside the allow-list.
 left=$(grep -rn -E "It[’']s a Plan|Itsaplan issue|title: 'Itsaplan'|\"ItsAPlan page\"|\"internalPage\": \"[^\"]*ItsAPlan" \
