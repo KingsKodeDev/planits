@@ -1,6 +1,9 @@
 # Planits: runs the rebranded images that .github/workflows/planits-release.yml publishes.
 # docker compose reads this file next to docker-compose.yml without a -f flag, so the
-# upstream compose file stays unedited. Pin a release with VERSION=v1.15.0 in .env.
+# upstream compose file stays unedited. Pin a release with VERSION=1.15.0 (no "v") in .env.
+# Containers, network and volumes are named planits-* instead of upstream's itsaplan-*.
+name: planits
+
 services:
   migrate:
     image: ghcr.io/kingskodedev/planits-api:${VERSION:-latest}
