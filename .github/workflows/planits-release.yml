@@ -2,7 +2,7 @@ name: Planits release
 
 # Builds Planits images from upstream Itsaplan releases. Every night it syncs this fork's
 # main with upstream, finds the latest upstream release, and if ghcr.io/<owner>/planits-web
-# has no image for that tag yet, checks the tag out, runs scripts/planits-rebrand.sh and
+# has no image for that tag yet, checks the tag out, applies patches/*.patch, runs scripts/planits-rebrand.sh and
 # publishes the four images. The rebrand runs only in the build: no rebranded file is
 # committed, so upstream merges never conflict on it. The manual trigger rebuilds any tag.
 on:
@@ -83,11 +83,23 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: .planits
-          sparse-checkout: scripts/planits-rebrand.sh
+          sparse-checkout: |
+            scripts/planits-rebrand.sh
+            patches/
           sparse-checkout-cone-mode: false
 
-      - name: Rebrand
-        run: bash .planits/scripts/planits-rebrand.sh . && rm -rf .planits
+      # patches/ holds fixes upstream does not have yet. A patch that no longer applies
+      # fails the build; drop it once upstream ships the same fix.
+      - name: Apply patches and rebrand
+        run: |
+          set -euo pipefail
+          for p in .planits/patches/*.patch; do
+            [[ -e "$p" ]] || continue
+            echo "applying $p"
+            git apply "$p"
+          done
+          bash .planits/scripts/planits-rebrand.sh .
+          rm -rf .planits
 
       - uses: docker/setup-buildx-action@v4
 

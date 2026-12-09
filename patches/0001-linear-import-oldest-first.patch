@@ -1,0 +1,46 @@
+diff --git a/apps/worker/src/__tests__/unit/linear-adapter.test.ts b/apps/worker/src/__tests__/unit/linear-adapter.test.ts
+index 3b18da0b..1f5618da 100644
+--- a/apps/worker/src/__tests__/unit/linear-adapter.test.ts
++++ b/apps/worker/src/__tests__/unit/linear-adapter.test.ts
+@@ -154,6 +154,7 @@ describe('LinearReader requests', () => {
+       after: 'cursor-1',
+     });
+     expect(call.query).toContain('includeArchived: true');
++    expect(call.query).toContain('sort: [{ createdAt: { order: Ascending } }]');
+   });
+ 
+   it("skips issues in Linear's trash, which includeArchived also returns", async () => {
+diff --git a/apps/worker/src/linear-adapter.ts b/apps/worker/src/linear-adapter.ts
+index 8d9d2d69..56f55c5c 100644
+--- a/apps/worker/src/linear-adapter.ts
++++ b/apps/worker/src/linear-adapter.ts
+@@ -94,13 +94,15 @@ const CYCLES_QUERY = `query Cycles($teamId: String!, $after: String) {
+   }
+ }`;
+ 
++// Oldest first: issues are numbered in the order they are created here, so a gapless Linear
++// team keeps its numbers (ATO-1 stays 1). `orderBy: createdAt` returns newest first.
+ const ISSUES_QUERY = `query Issues($filter: IssueFilter!, $after: String) {
+   connection: issues(
+     first: ${PAGE_SIZE}
+     after: $after
+     filter: $filter
+     includeArchived: true
+-    orderBy: createdAt
++    sort: [{ createdAt: { order: Ascending } }]
+   ) {
+     nodes { ${ISSUE_FIELDS} }
+     pageInfo { hasNextPage endCursor }
+diff --git a/docs/dev/linear-import.md b/docs/dev/linear-import.md
+index b5fffef3..6ee0dd35 100644
+--- a/docs/dev/linear-import.md
++++ b/docs/dev/linear-import.md
+@@ -31,7 +31,7 @@ with the personal API key as `Authorization: <key>` (no `Bearer`; an invalid key
+ | `listStates` | `team(id).states`, archived included |
+ | `listLabels` | `issueLabels` filtered to the team's labels and the workspace's (`team: { null: true }`), archived included; groups dropped, members named `Group/Name` |
+ | `listCycles` | `team(id).cycles`, archived included |
+-| `listIssues` | `issues(filter: { team, project: { id: { eq } } \| { null: true } }, includeArchived: true, orderBy: createdAt)`; an issue with `trashed` set (in Linear's trash) is dropped |
++| `listIssues` | `issues(filter: { team, project: { id: { eq } } \| { null: true } }, includeArchived: true, sort: [{ createdAt: { order: Ascending } }])`, oldest first so a gapless team keeps its numbers; an issue with `trashed` set (in Linear's trash) is dropped |
+ | `getIssue` | `issue(id)` |
+ | `listIssueRelations` | `issue(id).relations` — never `inverseRelations`, so each relation is read once, from the issue that owns it |
+ | `listIssueComments` | `issue(id).comments`, archived included, sorted oldest first |
